@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PneumoScan AI — Diagnostic Thoracique</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="noise"></div>
+
+<!-- ─── Navbar ─── -->
+<nav class="navbar">
+  <div class="brand">
+    <div class="brand-dot"></div>
+    <span class="brand-name">PneumoScan<em>AI</em></span>
+  </div>
+  <div class="nav-status">
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-label">Vérification...</span>
+  </div>
+  <div class="nav-meta">Master 2 IABD &mdash; 2026&ndash;2027</div>
+</nav>
+
+<!-- ─── Hero ─── -->
+<header class="hero">
+  <div class="hero-grid"></div>
+  <div class="hero-glow"></div>
+  <div class="hero-content">
+    <div class="hero-tag">Objectifs cliniques atteints</div>
+    <h1 class="hero-title">
+      Analyse de<br>
+      <span class="title-accent">Radiographies</span><br>
+      Thoraciques
+    </h1>
+    <p class="hero-desc">
+      Classification automatisée par Transfer Learning.
+      Architecture <strong id="arch-name">—</strong> pré-entraînée sur ImageNet.
+      Optimisation Optuna — 20 trials — GPU 2x Tesla T4.
+    </p>
+    <!-- KPIs injectés depuis model_metadata.json -->
+    <div class="hero-kpis">
+      <div class="kpi">
+        <span class="kpi-val green" id="kpi-sensitivity">—</span>
+        <span class="kpi-label">Sensibilité finale</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-val blue" id="kpi-auc">—</span>
+        <span class="kpi-label">AUC-ROC finale</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-val" id="kpi-accuracy">—</span>
+        <span class="kpi-label">Accuracy finale</span>
+      </div>
+    </div>
+  </div>
+  <div class="hero-scroll">Analyser une image</div>
+</header>
+
+<main class="main">
+
+  <div class="warning-banner">
+    <div class="warning-icon">⚕</div>
+    <div class="warning-text">
+      Prototype de recherche à visée pédagogique — Master 2 IABD, Collège de Paris.
+      Ne remplace pas le jugement clinique d'un médecin qualifié.
+      Toute décision thérapeutique doit être prise par un professionnel de santé.
+    </div>
+  </div>
+
+  <!-- ─── Zone d'analyse ─── -->
+  <div class="analysis-grid">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-num">01</span>
+        <span class="panel-title">Radiographie</span>
+      </div>
+      <div class="panel-body">
+        <div class="threshold-wrap">
+          <div class="threshold-row">
+            <label class="threshold-label">Seuil de décision</label>
+            <span class="threshold-val" id="threshold-val">0.50</span>
+          </div>
+          <input type="range" id="threshold-slider" class="slider" min="0.1" max="0.9" step="0.05" value="0.5">
+          <div class="threshold-hints"><span>Sensibilité max.</span><span>Spécificité max.</span></div>
+        </div>
+        <div class="drop-zone" id="drop-zone">
+          <input type="file" id="file-input" accept=".jpg,.jpeg,.png" hidden>
+          <div class="dz-idle" id="dz-idle">
+            <svg class="dz-icon" viewBox="0 0 64 64" fill="none">
+              <path d="M32 8C18.7 8 8 18.7 8 32s10.7 24 24 24 24-10.7 24-24S45.3 8 32 8z" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+              <path d="M32 22v20M22 32l10-10 10 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="dz-text">Déposer une radiographie</div>
+            <div class="dz-sub">JPG / PNG — max 16 MB</div>
+            <button class="dz-btn" onclick="document.getElementById('file-input').click()">Sélectionner un fichier</button>
+          </div>
+          <div class="dz-preview" id="dz-preview" style="display:none;">
+            <img id="preview-img" src="" alt="Aperçu">
+            <div class="preview-info" id="preview-info"></div>
+            <button class="dz-clear" id="dz-clear">Changer</button>
+          </div>
+        </div>
+        <button class="analyze-btn" id="analyze-btn" disabled>
+          <span id="btn-text">Lancer l'analyse</span>
+          <span id="btn-loader" style="display:none;"><span class="loader-ring"></span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-num">02</span>
+        <span class="panel-title">Diagnostic</span>
+      </div>
+      <div class="panel-body">
+        <div class="results-idle" id="results-idle">
+          <div class="idle-icon">◎</div>
+          <div class="idle-text">En attente d'une image à analyser</div>
+        </div>
+        <div id="results-content" style="display:none;">
+          <div class="verdict-card" id="verdict-card">
+            <div class="verdict-icon" id="verdict-icon"></div>
+            <div class="verdict-label" id="verdict-label"></div>
+            <div class="verdict-conf"  id="verdict-conf"></div>
+          </div>
+          <div class="proba-block">
+            <div class="proba-row">
+              <span class="proba-cls">NORMAL</span>
+              <div class="proba-bar-wrap"><div class="proba-bar normal" id="bar-normal"></div></div>
+              <span class="proba-pct" id="pct-normal">—</span>
+            </div>
+            <div class="proba-row">
+              <span class="proba-cls">PNEUMONIE</span>
+              <div class="proba-bar-wrap"><div class="proba-bar pneumo" id="bar-pneumo"></div></div>
+              <span class="proba-pct" id="pct-pneumo">—</span>
+            </div>
+          </div>
+          <div class="clinical-msg" id="clinical-msg"></div>
+          <div class="gradcam-block" id="gradcam-block" style="display:none;">
+            <div class="gradcam-title">Carte d'activation Grad-CAM</div>
+            <div class="gradcam-imgs">
+              <div class="gc-img-wrap">
+                <img id="gc-original" src="" alt="Original">
+                <div class="gc-caption">Image originale</div>
+              </div>
+              <div class="gc-arrow">→</div>
+              <div class="gc-img-wrap">
+                <img id="gc-overlay" src="" alt="Grad-CAM">
+                <div class="gc-caption">Zones d'activation</div>
+              </div>
+            </div>
+            <div class="gc-legend">
+              <div class="gc-legend-bar"></div>
+              <div class="gc-legend-labels"><span>Faible influence</span><span>Forte influence</span></div>
+            </div>
+          </div>
+          <div class="demo-badge" id="demo-badge" style="display:none;">Mode démonstration — modèle non chargé</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Performances ─── -->
+  <section class="section">
+    <div class="section-tag">Évaluation — Modèle Final — Jeu de test (624 images)</div>
+    <h2 class="section-title" id="section-arch-title">—</h2>
+    <div class="callout success" style="margin-bottom:1.5rem;">
+      <div class="callout-title">Les deux objectifs cliniques sont atteints</div>
+      Sensibilité <strong id="perf-callout-sensitivity">—</strong> &gt; 92% cible
+      &nbsp;·&nbsp;
+      AUC-ROC <strong id="perf-callout-auc">—</strong> &gt; 95% cible.
+    </div>
+    <!-- Cartes de performance — valeurs injectées depuis model_metadata.json -->
+    <div class="perf-grid">
+      <div class="perf-card">
+        <div class="pc-val" id="pc-accuracy-val">—</div>
+        <div class="pc-name">Accuracy</div>
+        <div class="pc-bar-wrap"><div class="pc-bar" id="pc-accuracy-bar"></div></div>
+      </div>
+      <div class="perf-card highlight">
+        <div class="pc-val" id="pc-auc-val">—</div>
+        <div class="pc-name">AUC-ROC</div>
+        <div class="pc-sub">Objectif &gt; 95%</div>
+        <div class="pc-bar-wrap"><div class="pc-bar" id="pc-auc-bar"></div></div>
+      </div>
+      <div class="perf-card highlight">
+        <div class="pc-val" id="pc-sensitivity-val">—</div>
+        <div class="pc-name">Sensibilité</div>
+        <div class="pc-sub">Objectif &gt; 92%</div>
+        <div class="pc-bar-wrap"><div class="pc-bar" id="pc-sensitivity-bar"></div></div>
+      </div>
+      <div class="perf-card">
+        <div class="pc-val" id="pc-f1-val">—</div>
+        <div class="pc-name">F1-Score</div>
+        <div class="pc-bar-wrap"><div class="pc-bar" id="pc-f1-bar"></div></div>
+      </div>
+      <div class="perf-card">
+        <div class="pc-val" id="pc-specificity-val">—</div>
+        <div class="pc-name">Spécificité</div>
+        <div class="pc-sub">Trade-off sensibilité</div>
+        <div class="pc-bar-wrap"><div class="pc-bar" id="pc-specificity-bar"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── Hyperparamètres Optuna ─── -->
+  <section class="section">
+    <div class="section-tag">Optimisation — 20 Trials Optuna</div>
+    <h2 class="section-title">Meilleurs hyperparamètres</h2>
+    <div class="params-grid">
+      <div class="param-card">
+        <div class="param-name">Learning Rate</div>
+        <div class="param-val" id="hp-lr">—</div>
+      </div>
+      <div class="param-card">
+        <div class="param-name">Dropout</div>
+        <div class="param-val" id="hp-dropout">—</div>
+      </div>
+      <div class="param-card">
+        <div class="param-name">Fine-tune Layers</div>
+        <div class="param-val" id="hp-layers">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── Architecture ─── -->
+  <section class="section">
+    <div class="section-tag">Architecture et Dataset</div>
+    <h2 class="section-title">Pipeline d'inférence</h2>
+    <div class="pipeline" style="flex-wrap:wrap;gap:0.5rem;">
+      <div class="pipe-step"><div class="pipe-num">1</div><div class="pipe-label">Upload RX</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="pipe-num">2</div><div class="pipe-label">RGB + Resize <span id="arch-input">224x224x3</span></div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="pipe-num">3</div><div class="pipe-label">Normalisation /255</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="pipe-num">4</div><div class="pipe-label"><span id="arch-name-pipe">—</span> + Dense</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step active"><div class="pipe-num">5</div><div class="pipe-label">Grad-CAM + Verdict</div></div>
+    </div>
+
+    <div style="margin-top:2rem;display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-num">Backbone</span>
+          <span class="panel-title" id="section-arch-title2">—</span>
+        </div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:0.7rem;font-size:0.82rem;">
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Préentraînement</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">ImageNet (1.2M images)</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Fine-tune layers</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;" id="arch-layers">—</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Dropout</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;" id="arch-dropout">—</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Learning Rate</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;" id="arch-lr">—</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">GPU</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">2x Tesla T4 (Kaggle)</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-num">Dataset</span>
+          <span class="panel-title">Chest X-Ray Kaggle — 5 856 images</span>
+        </div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:0.7rem;font-size:0.82rem;">
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Train</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">5 216 — NORMAL:1341 / PNEUMO:3875</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Validation</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">16 (8 par classe)</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Test</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">624 — NORMAL:234 / PNEUMO:390</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Déséquilibre</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">Ratio 2.89 → class weights</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--text3)">Class Weights</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;">NORMAL:1.9448 / PNEUMO:0.6730</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="footer-brand">PneumoScan<em>AI</em></div>
+  <div class="footer-note">
+    Prototype de recherche — non certifié usage clinique
+    &nbsp;·&nbsp; Master 2 IABD &nbsp;·&nbsp; Collège de Paris &nbsp;·&nbsp; 2026–2027
+    &nbsp;·&nbsp; Arvin Lauris Gildas Efoe AMEKOUDJI
+  </div>
+</footer>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

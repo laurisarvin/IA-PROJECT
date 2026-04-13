@@ -1,0 +1,7 @@
+flask
+werkzeug
+numpy
+Pillow
+opencv-python-headless
+tensorflow
+gunicorn

@@ -1,0 +1,42 @@
+# Modèles (montés en volume, ne pas embarquer dans l'image)
+models/
+*.keras
+*.h5
+
+# Uploads temporaires
+uploads/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.Python
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Jupyter / notebooks
+*.ipynb
+.ipynb_checkpoints/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Docs
+README.md
+Makefile

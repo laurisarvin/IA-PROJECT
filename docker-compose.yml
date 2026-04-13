@@ -1,0 +1,54 @@
+services:
+
+  pneumoscan:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: final
+    image: pneumoscan-ai:latest
+    container_name: pneumoscan_app
+
+    ports:
+      - "5000:5000"
+
+    # ── Volumes ────────────────────────────────────────────────────────────────
+    volumes:
+      # Monter le dossier models depuis l'hôte (place tes .keras ici)
+      - ./models:/app/models:ro
+
+    # ── Variables d'environnement ──────────────────────────────────────────────
+    environment:
+      - FLASK_ENV=production
+      - MODEL_PATH=/app/models/chest_xray_model.keras
+      - METADATA_PATH=/app/models/model_metadata.json
+
+    # ── Ressources ────────────────────────────────────────────────────────────
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
+        reservations:
+          memory: 1G
+
+    # ── Santé & redémarrage ───────────────────────────────────────────────────
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/status')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+    # ── Logs ──────────────────────────────────────────────────────────────────
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  uploads_data:
+    driver: local
